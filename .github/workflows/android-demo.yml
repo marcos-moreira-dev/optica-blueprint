@@ -1,0 +1,59 @@
+name: OpticaDemo Android APK
+on:
+  push:
+    branches: [demo-android]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare bundled fictitious demo
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android-demo/www
+          cp -a web-demo/. android-demo/www/
+          cp assets/logo.png android-demo/www/logo.png
+          mv android-demo/www/index.html android-demo/www/landing.html
+          sed -i 's/href="index.html"/href="landing.html"/g' android-demo/www/app.html
+          cp android-demo/www/app.html android-demo/www/index.html
+          test -s android-demo/www/index.html
+          test -s android-demo/www/logo.png
+          cd android-demo
+          npm init -y
+          npm install --save-exact @capacitor/core@8.5.0 @capacitor/android@8.5.0 @capacitor/cli@8.5.0
+          cat > capacitor.config.json <<'EOF'
+          {"appId":"com.marcosmoreira.opticademo","appName":"OpticaDemo","webDir":"www"}
+          EOF
+          npx --no-install cap add android
+          npx --no-install cap sync android
+      - name: Android SDK and debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          cd android-demo/android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p ../../dist
+          cp app/build/outputs/apk/debug/app-debug.apk ../../dist/OpticaDemo-Android-demo.apk
+          cd ../../dist
+          sha256sum OpticaDemo-Android-demo.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpticaDemo-Android-APK
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
